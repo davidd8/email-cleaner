@@ -1,7 +1,11 @@
 # Email Cleaner (mailclean)
 
-Scans your whole Gmail mailbox, shows what is using the space and how fast it grows, and
-proposes specific groups of mail to delete, ranked by how safe they are to remove.
+Your Google storage is nearly full, and Gmail's own advice stops at "large" and "old".
+Email Cleaner scans the whole mailbox, tells you how long your space will last, and proposes
+specific groups of mail to delete, ranked by how safe they are to remove. You clean up from a
+local web page or the command line.
+
+![Google storage: free space, time left, and how much to delete](docs/storage.png)
 
 It reads **metadata only** (sender, subject, date, size, labels), never message bodies.
 Everything stays on your Mac in `data/`. It never deletes permanently: it moves mail to
@@ -9,6 +13,69 @@ Gmail's Trash, and `undo` brings it back.
 
 This is a personal tool shared as is, with no support promise. Look at what a plan contains
 (`show`, or the report) before you trash it.
+
+## How it helps
+
+The screenshots below come from `./mailclean demo`, a synthetic mailbox, so you can
+reproduce them without connecting Gmail.
+
+### 1. Know how much you actually need to delete
+
+Gmail, Drive and Photos share one quota. The report opens with the free space, the time
+until it runs out at your pace, and how much to free to be safe for 6, 12 or 24 months,
+next to what mail and the trash folders can contribute. You stop when you have enough
+headroom, without guessing.
+
+### 2. Delete by sender, safest first
+
+![Suggestions grouped by safety, with a Trash button per sender](docs/plans.png)
+
+Suggestions are built from how you treat each sender: whether you open their mail, reply,
+star or file it. They come in three tiers: **Safe**, **Likely safe** and **Review first**.
+Mail you starred, replied to or labelled, recent mail, and anything that looks like a record
+(receipts, tickets, statements) is held back, and the report says how much and why.
+
+With `./mailclean serve --open` every sender, group and large message has a Trash button.
+The first click arms it, the second moves the mail to Gmail's Trash, and the button becomes
+an Undo. Unsubscribe links sit next to the senders that are still writing, which is what
+slows the growth down.
+
+### 3. See where the space went
+
+![Storage by year, monthly intake, by category and by message size](docs/trends.png)
+
+Storage by year received, monthly intake for the last three years, Gmail category, message
+size, the senders and domains that hold the most, and the largest individual messages.
+
+### The same from the command line
+
+    $ ./mailclean plans
+
+      PLAN                  TIER            MESSAGES       SIZE
+      ignored-senders       Safe               3,865     540 MB
+      dormant-senders       Safe                 400      34 MB
+      old-social            Safe               2,272     102 MB
+      stale-notifications   Likely safe          786      44 MB
+      old-bulk              Likely safe          125     7.5 MB
+      large-old             Review first         101    1.38 GB
+      ...
+      Safe + likely safe: 729 MB   Review first: 1.44 GB
+
+    $ ./mailclean storage
+
+    Google storage for you@example.com: 14.91 GB of 15.00 GB used, 92 MB free
+      At that pace the free space lasts about 2 months.
+
+      To be safe for  6 months: free up 173 MB
+      To be safe for 12 months: free up 439 MB
+      To be safe for 24 months: free up 969 MB
+
+    $ ./mailclean show ignored-senders                       # who and what, before deleting
+    $ ./mailclean trash ignored-senders --sender news@stylebox.example
+    $ ./mailclean undo                                       # changed your mind
+
+A weekly background run keeps the numbers fresh and sends a macOS notification when space
+is running short or there is enough to clean up. It never deletes anything on its own.
 
 ## Requirements and install
 
