@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs mailclean with the project's virtualenv, from any directory.
+cd "$(dirname "$0")" && PYTHONPATH=src exec .venv/bin/python -m mailclean "$@"
