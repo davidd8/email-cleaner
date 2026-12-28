@@ -1,6 +1,10 @@
 """Paths and tunable settings. Override any default in <home>/config.json."""
+import contextlib
 import json
 import os
+import stat
+import sys
+import tempfile
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -50,9 +54,33 @@ def home() -> Path:
     h.mkdir(parents=True, exist_ok=True)
     try:
         h.chmod(0o700)  # mail metadata (senders, subjects) lives here
+    except OSError as err:
+        print(f"Warning: could not restrict permissions on {h}: {err}", file=sys.stderr)
+    try:
+        if stat.S_IMODE(h.stat().st_mode) & 0o077:
+            print(f"Warning: {h} is accessible to other users; expected mode 0700.", file=sys.stderr)
     except OSError:
         pass
     return h
+
+
+@contextlib.contextmanager
+def write_private(path, newline=None):
+    """Yield a UTF-8 file backed by a 0600 temp file, atomically moved into place on exit."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        os.chmod(tmp, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as f:
+            yield f
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def load() -> dict:

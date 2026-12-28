@@ -1,4 +1,5 @@
 """SQLite store for message metadata. No message bodies are ever stored."""
+import os
 import sqlite3
 import time
 
@@ -45,10 +46,20 @@ COLUMNS = [
 
 
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(config.home() / "mail.db", timeout=30)
+    path = config.home() / "mail.db"
+    if not path.exists():
+        os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+    conn = sqlite3.connect(path, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")  # readers (report, storage) work while a scan writes
     conn.executescript(SCHEMA)
+    for suffix in ("", "-wal", "-shm"):
+        p = path.with_name(path.name + suffix)
+        if p.exists():
+            try:
+                p.chmod(0o600)
+            except OSError:
+                pass
     return conn
 
 

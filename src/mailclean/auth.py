@@ -47,8 +47,8 @@ def _load(path, need_write, need_drive):
 
 
 def _save(path, creds):
-    path.write_text(creds.to_json())
-    path.chmod(0o600)
+    with config.write_private(path) as f:
+        f.write(creds.to_json())
 
 
 def _read_env(path) -> dict:
