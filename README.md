@@ -111,6 +111,11 @@ Google requires your own OAuth client for a tool like this.
    `data/credentials.json`.
 5. Run `./mailclean auth`. A browser opens; approve read-only access.
 
+> **Note:** The initial `./mailclean scan` of a real Gmail account can take several minutes to
+> fully index (about 45 messages/second to stay within Gmail's rate limits — roughly 10 minutes
+> for 25,000+ messages, or longer for very large mailboxes). Progress is saved after every batch,
+> so it is safe to interrupt and resume; later scans are incremental and finish quickly.
+
 ### Shortcut: borrow another local app's Google client
 
 If a local NextAuth project of yours already has a Google client with Gmail access,
