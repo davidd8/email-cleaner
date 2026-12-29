@@ -198,6 +198,18 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(resp.status, 413)
         conn.close()
 
+        # Transfer-Encoding rejected with 400.
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.putrequest("POST", "/api/trash")
+        conn.putheader("Host", f"127.0.0.1:{self.port}")
+        conn.putheader("Cookie", self.cookie)
+        conn.putheader("X-Mailclean-Token", self.app.token)
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.endheaders()
+        resp = conn.getresponse()
+        self.assertEqual(resp.status, 400)
+        conn.close()
+
         # Non-dict JSON body rejected with 400.
         self.assertEqual(self.post("/api/trash", b"[]")[0], 400)
         # Invalid run_id rejected with 400 before calling Gmail.
@@ -222,3 +234,30 @@ class ServeTest(unittest.TestCase):
         status, out = self.post("/api/trash", {"plan": "old-promotions", "scope": "all"})
         self.assertEqual(status, 502)
         self.assertNotIn("/secret/internal/path", out["error"])
+
+    def test_partial_trash_failure_invalidates_cached_analysis(self):
+        # Prime cached analysis with a@shop.com (3 msgs) and b@shop.com (1 msg).
+        _, _, page = self.get("/")
+        self.assertIn('data-sender="a@shop.com"', page)
+        self.assertIsNotNone(self.app.analysis)
+
+        # Simulate a partial trash that committed a@shop.com to SQLite before raising.
+        conn = self.conn
+        orig_trash = serve.actions.trash
+
+        def partial_trash(svc, c, msgs, plan_key):
+            c.execute("UPDATE messages SET trash=1 WHERE from_addr='a@shop.com'")
+            c.commit()
+            raise RuntimeError("chunk 2 failed")
+
+        serve.actions.trash = partial_trash
+        try:
+            status, _ = self.post("/api/trash", {"plan": "old-promotions", "scope": "all"})
+            self.assertEqual(status, 502)
+            self.assertIsNone(self.app.analysis)
+        finally:
+            serve.actions.trash = orig_trash
+
+        _, _, page = self.get("/")
+        self.assertNotIn('data-sender="a@shop.com"', page)
+        self.assertIn('data-sender="b@shop.com"', page)

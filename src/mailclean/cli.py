@@ -75,7 +75,7 @@ def _select(plan, args):
 def _csv_safe(value) -> str:
     """Neutralize spreadsheet formula prefixes in untrusted CSV cells."""
     s = "" if value is None else str(value)
-    if s and (s[0] in ("=", "+", "-", "@", "\t", "\r") or s.lstrip(" ")[:1] in ("=", "+", "-", "@")):
+    if s and (s[0] in ("=", "+", "-", "@", "\t", "\r", "\n") or s.lstrip()[:1] in ("=", "+", "-", "@")):
         return "'" + s
     return s
 

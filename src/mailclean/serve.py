@@ -75,7 +75,11 @@ class App:
             raise ValueError("Invalid scope.")
         if not msgs:
             raise ValueError("Nothing left to move here. Reload the page.")
-        run_id, n = actions.trash(self.get_service(), self.conn, msgs, plan.key)
+        try:
+            run_id, n = actions.trash(self.get_service(), self.conn, msgs, plan.key)
+        except Exception:
+            self.analysis = None
+            raise
         gone = {r[0] for r in self.conn.execute("SELECT message_id FROM actions WHERE run_id=?", (run_id,))}
         moved = [m for m in msgs if m["id"] in gone]
         plan.messages = [m for m in plan.messages if m["id"] not in gone]
@@ -93,7 +97,11 @@ class App:
             raise ValueError("Invalid run id.")
         if run_id <= 0:
             raise ValueError("Invalid run id.")
-        n = actions.undo(self.get_service(), self.conn, run_id)
+        try:
+            n = actions.undo(self.get_service(), self.conn, run_id)
+        except Exception:
+            self.analysis = None
+            raise
         key, moved = self.removed.pop(run_id, (None, []))
         plan = next((p for p in self._analysis()["plans"] if p.key == key), None)
         if plan:
@@ -183,6 +191,8 @@ def make_handler(app, port):
             action = {"/api/trash": app.trash, "/api/undo": app.undo}.get(self.path)
             if not action:
                 return self._send(404, {"error": "Not found"})
+            if self.headers.get("Transfer-Encoding") is not None:
+                return self._send(400, {"error": "Transfer-Encoding is not supported."})
             raw_len = self.headers.get("Content-Length")
             try:
                 length = int(raw_len) if raw_len is not None else 0

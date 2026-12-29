@@ -71,7 +71,8 @@ class SecurityTest(unittest.TestCase):
             ("m4", "@SUM(1,2)"),
             ("m5", "\t=1+1"),
             ("m6", "  =1+1"),
-            ("m7", "Normal subject"),
+            ("m7", "\n=1+1"),
+            ("m8", "Normal subject"),
         ]
         for mid, subj in cases:
             conn.execute(
@@ -91,10 +92,10 @@ class SecurityTest(unittest.TestCase):
             self.assertEqual(self._mode(csv_path), 0o600)
             with open(csv_path, newline="", encoding="utf-8") as f:
                 rows = {r["id"]: r for r in csv.DictReader(f)}
-            for mid in ("m1", "m2", "m3", "m4", "m5", "m6"):
+            for mid in ("m1", "m2", "m3", "m4", "m5", "m6", "m7"):
                 self.assertTrue(rows[mid]["subject"].startswith("'"), f"{mid}: {rows[mid]['subject']!r}")
                 self.assertTrue(rows[mid]["from"].startswith("'"))
-            self.assertEqual(rows["m7"]["subject"], "Normal subject")
+            self.assertEqual(rows["m8"]["subject"], "Normal subject")
 
     def test_terminal_output_strips_escape_sequences(self):
         evil = "Hello\x1b[31mRED\x1b[0m\x1b]52;c;ZGF0YQ==\x07\rOverwrite\x9b2J"
