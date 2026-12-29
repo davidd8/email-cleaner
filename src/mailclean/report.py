@@ -119,9 +119,9 @@ document.addEventListener('click', async ev => {
   try {
     if (state === 'confirm') {
       b.textContent = 'Working...';
-      const body = {plan: b.dataset.plan};
-      if (b.dataset.sender) body.sender = b.dataset.sender;
-      if (b.dataset.id) body.id = b.dataset.id;
+      const body = {plan: b.dataset.plan, scope: b.dataset.scope};
+      if (b.dataset.scope === 'sender') body.sender = b.dataset.sender ?? '';
+      if (b.dataset.scope === 'message') body.id = b.dataset.id ?? '';
       const j = await api('/api/trash', body);
       b.dataset.run = j.run_id; b.dataset.moved = j.n; b.dataset.state = 'done';
       b.classList.remove('armed'); b.classList.add('done');
@@ -226,8 +226,13 @@ def _sender_cell(s_or_addr, name=""):
     return f'{e(name)}<div class="small">{e(addr)}</div>' if name else e(addr)
 
 
-def _act(plan, n, label="Trash", sender="", mid="", extra=""):
-    target = f' data-sender="{e(sender, quote=True)}"' if sender else f' data-id="{e(mid, quote=True)}"' if mid else ""
+def _act(plan, n, label="Trash", sender=None, mid=None, extra=""):
+    if sender is not None:
+        target = f' data-scope="sender" data-sender="{e(sender, quote=True)}"'
+    elif mid is not None:
+        target = f' data-scope="message" data-id="{e(mid, quote=True)}"'
+    else:
+        target = ' data-scope="all"'
     return (f'<button class="act{extra}" data-plan="{plan.key}"{target} data-n="{n}" '
             f'data-label="{e(label, quote=True)}">{e(label)}</button>')
 
@@ -341,7 +346,7 @@ def _storage_card(o, a):
     return "".join(parts)
 
 
-def render(a, cfg, scans=(), outlook=None, live_token=None) -> str:
+def render(a, cfg, scans=(), outlook=None, live_token=None, csp_nonce=None) -> str:
     """live_token: set when the page is served by `mailclean serve`, which adds working Trash buttons."""
     is_live = bool(live_token)
     live = a["live_bytes"] or 1
@@ -418,6 +423,7 @@ def render(a, cfg, scans=(), outlook=None, live_token=None) -> str:
             [[fmt_date(s["finished_at"]), f"{s['messages']:,}", fmt_bytes(s["bytes"]), f"{s['added']:,}",
               f"{s['removed']:,}"] for s in scans], numeric=(1, 2, 3, 4)) + "</div>"
 
+    script_attr = f' nonce="{e(csp_nonce, quote=True)}"' if csp_nonce else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Email Cleaner report</title>
 <style>{CSS}</style></head><body{body_attr}><main>
@@ -432,4 +438,4 @@ def render(a, cfg, scans=(), outlook=None, live_token=None) -> str:
 <h2>Who fills your mailbox</h2><div class="card">{senders}</div>
 <h2>Largest messages</h2><div class="card">{largest}</div>
 {history}
-</main><div id="tip" hidden></div><div id="status" role="status" hidden></div><script>{JS}{live_js}</script></body></html>"""
+</main><div id="tip" hidden></div><div id="status" role="status" hidden></div><script{script_attr}>{JS}{live_js}</script></body></html>"""

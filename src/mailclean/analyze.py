@@ -335,3 +335,12 @@ def fmt_bytes(n: float) -> str:
 
 def fmt_date(ms) -> str:
     return datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d") if ms else ""
+
+
+_ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def safe_term(text) -> str:
+    """Strip ANSI escape sequences and control characters before printing untrusted text."""
+    return _CTRL_RE.sub(" ", _ANSI_RE.sub("", str(text or "")))

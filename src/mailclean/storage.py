@@ -1,6 +1,6 @@
 """Google account storage (shared by Drive, Gmail and Photos): how full, how fast, how much to free."""
 from . import db
-from .analyze import fmt_bytes
+from .analyze import fmt_bytes, safe_term
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS storage (
@@ -116,5 +116,5 @@ def print_outlook(o, email=""):
     if o["files"]:
         print("\n  Largest files you own in Drive:")
         for f in o["files"][:15]:
-            print(f"    {fmt_bytes(f['size']):>9}  {f['modified']}  {f['name'][:70]}")
+            print(f"    {fmt_bytes(f['size']):>9}  {f['modified']}  {safe_term(f['name'])[:70]}")
     print()

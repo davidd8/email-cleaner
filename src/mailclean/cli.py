@@ -37,9 +37,8 @@ def _write_report(conn, cfg, a, out=None):
 
     scans = conn.execute("SELECT * FROM scans WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 12").fetchall()
     path = out or config.home() / "report.html"
-    with open(path, "w", encoding="utf-8") as f:
+    with config.write_private(path) as f:
         f.write(report.render(a, cfg, scans, storage.outlook(conn, a)))
-    os.chmod(path, 0o600)
     return path
 
 
@@ -65,12 +64,20 @@ def _find_plan(a, key):
 
 def _select(plan, args):
     msgs = plan.messages
-    if args.sender:
+    if args.sender is not None:
         want = args.sender.lower()
-        msgs = [m for m in msgs if m["from_addr"] == want or m["from_domain"] == want.lstrip("@")]
+        msgs = [m for m in msgs if m["from_addr"] == want or (want and m["from_domain"] == want.lstrip("@"))]
     if args.limit:
         msgs = msgs[:args.limit]
     return msgs
+
+
+def _csv_safe(value) -> str:
+    """Neutralize spreadsheet formula prefixes in untrusted CSV cells."""
+    s = "" if value is None else str(value)
+    if s and (s[0] in ("=", "+", "-", "@", "\t", "\r", "\n") or s.lstrip()[:1] in ("=", "+", "-", "@")):
+        return "'" + s
+    return s
 
 
 def cmd_auth(args, cfg):
@@ -128,17 +135,18 @@ def cmd_plans(args, cfg):
 
 def cmd_show(args, cfg):
     from . import db
-    from .analyze import fmt_bytes, fmt_date
+    from .analyze import fmt_bytes, fmt_date, safe_term
 
     a = _analysis(db.connect(), cfg)
     plan = _find_plan(a, args.plan)
     msgs = _select(plan, args)
     if args.csv:
-        with open(args.csv, "w", newline="", encoding="utf-8") as f:
+        with config.write_private(args.csv, newline="") as f:
             w = csv.writer(f)
             w.writerow(["id", "date", "from", "subject", "bytes", "unread"])
             for m in msgs:
-                w.writerow([m["id"], fmt_date(m["internal_date"]), m["from_addr"], m["subject"], m["size"], m["unread"]])
+                w.writerow([_csv_safe(m["id"]), fmt_date(m["internal_date"]), _csv_safe(m["from_addr"]),
+                            _csv_safe(m["subject"]), m["size"], m["unread"]])
         print(f"Wrote {len(msgs):,} rows to {args.csv}")
         return
     print(f"\n{plan.title}: {len(msgs):,} messages, {fmt_bytes(sum(m['size'] for m in msgs))}\n{plan.why}\n")
@@ -149,16 +157,17 @@ def cmd_show(args, cfg):
         entry[1] += 1
     print(f"  {'SENDER':<46}{'MESSAGES':>9}{'SIZE':>10}")
     for addr, (size, n) in sorted(by.items(), key=lambda kv: -kv[1][0])[:25]:
-        print(f"  {addr[:44]:<46}{n:>9,}{fmt_bytes(size):>10}")
+        print(f"  {safe_term(addr)[:44]:<46}{n:>9,}{fmt_bytes(size):>10}")
     print("\n  Largest messages:")
     for m in msgs[:15]:
-        print(f"  {fmt_date(m['internal_date'])}  {fmt_bytes(m['size']):>8}  {m['from_addr'][:28]:<28}  {(m['subject'] or '')[:50]}")
+        print(f"  {fmt_date(m['internal_date'])}  {fmt_bytes(m['size']):>8}  "
+              f"{safe_term(m['from_addr'])[:28]:<28}  {safe_term(m['subject'])[:50]}")
     print(f"\n  Narrow with --sender ADDRESS or --limit N. Move to Trash: ./mailclean trash {plan.key}\n")
 
 
 def cmd_trash(args, cfg):
     from . import actions, auth, db
-    from .analyze import fmt_bytes, fmt_date
+    from .analyze import fmt_bytes, fmt_date, safe_term
 
     conn = db.connect()
     a = _analysis(conn, cfg)
@@ -176,7 +185,8 @@ def cmd_trash(args, cfg):
     size = fmt_bytes(sum(m["size"] for m in msgs))
     print(f"\n{plan.title}: {len(msgs):,} messages, {size}. Sample:")
     for m in msgs[:10]:
-        print(f"  {fmt_date(m['internal_date'])}  {fmt_bytes(m['size']):>8}  {m['from_addr'][:28]:<28}  {(m['subject'] or '')[:50]}")
+        print(f"  {fmt_date(m['internal_date'])}  {fmt_bytes(m['size']):>8}  "
+              f"{safe_term(m['from_addr'])[:28]:<28}  {safe_term(m['subject'])[:50]}")
     if args.dry_run:
         print("\nDry run: nothing was changed.")
         return
